@@ -5,62 +5,71 @@ import plotly.express as px
 
 
 # ============================================================
-# LOAD DATASET
+# PAGE CONFIGURATION
 # ============================================================
 
-DATA_PATH = "data/healthcare_cleaned.csv"
-
-try:
-    df = pd.read_csv(DATA_PATH)
-
-except Exception as e:
-    st.error("Unable to load healthcare dataset.")
-    st.write(e)
-    st.stop()
-
-
-# ============================================================
-# FASTAPI CONNECTION
-# ============================================================
-
-API_URL = "http://127.0.0.1:8000"
-
-fastapi_connected = False
-
-try:
-    response = requests.get(
-        API_URL + "/patients/count",
-        timeout=3
-    )
-
-    if response.status_code == 200:
-        fastapi_connected = True
-
-except Exception:
-    fastapi_connected = False
-
-
-# ============================================================
-# MAIN HEADER
-# ============================================================
-
-st.title("Healthcare Analytics Dashboard")
-
-st.write(
-    "Interactive healthcare data insights and patient analytics"
+st.set_page_config(
+    page_title="Healthcare Analytics Dashboard",
+    page_icon="🏥",
+    layout="wide"
 )
 
 
 # ============================================================
-# WELCOME
+# DATA PATH
 # ============================================================
 
-st.markdown("## 👋 Welcome to Healthcare Analytics")
+DATA_PATH = "data/healthcare_cleaned.csv"
 
-st.write(
-    "Monitor patients, medical conditions, admissions, "
-    "billing and hospital stay information from one "
-    "interactive dashboard."
+API_URL = "http://127.0.0.1:8000"
+
+
+# ============================================================
+# LOAD DATA
+# ============================================================
+
+@st.cache_data
+def load_data():
+    return pd.read_csv(DATA_PATH)
+
+
+df = load_data()
+
+
+# ============================================================
+# FASTAPI CONNECTION CHECK
+# ============================================================
+
+api_status = False
+
+try:
+    response = requests.get(
+        f"{API_URL}/patients/count",
+        timeout=3
+    )
+
+    if response.status_code == 200:
+        api_status = True
+
+except:
+    api_status = False
+
+
+# ============================================================
+# TITLE
+# ============================================================
+
+st.title("🏥 Healthcare Analytics Dashboard")
+
+st.markdown(
+    """
+    ### Welcome to the Healthcare Analytics Dashboard
+
+    This dashboard provides an interactive analysis of healthcare
+    data using Python, Pandas, SQL, SQLite, FastAPI and Streamlit.
+    Use the filters below to explore patient information,
+    billing, hospital stay and healthcare patterns.
+    """
 )
 
 
@@ -68,224 +77,95 @@ st.write(
 # API STATUS
 # ============================================================
 
-if fastapi_connected:
-
-    st.success(
-        "🟢 FastAPI connected successfully"
-    )
-
+if api_status:
+    st.success("FastAPI Backend Connected Successfully")
 else:
-
     st.warning(
-        "🟡 FastAPI is not currently available. "
-        "Dashboard is using the local dataset."
+        "FastAPI Backend is not connected. "
+        "Dashboard analysis is still available."
     )
 
 
 # ============================================================
-# PATIENT FILTERS
+# SIDEBAR FILTERS
 # ============================================================
 
-st.markdown("## 🔎 Patient Filters")
+st.sidebar.header("🔍 Filters")
 
-with st.form("patient_filters"):
+# Medical Condition
+medical_conditions = sorted(
+    df["Medical Condition"].dropna().unique()
+)
 
-    filter_col1, filter_col2 = st.columns(2)
-
-    filter_col3, filter_col4 = st.columns(2)
-
-
-    # --------------------------------------------------------
-    # MEDICAL CONDITION
-    # --------------------------------------------------------
-
-    with filter_col1:
-
-        condition_options = ["All"]
-
-        if "Medical Condition" in df.columns:
-
-            condition_options += sorted(
-                df["Medical Condition"]
-                .dropna()
-                .unique()
-                .tolist()
-            )
-
-        condition_filter = st.selectbox(
-            "🩺 Medical Condition",
-            condition_options
-        )
+selected_condition = st.sidebar.multiselect(
+    "Medical Condition",
+    medical_conditions,
+    default=medical_conditions
+)
 
 
-    # --------------------------------------------------------
-    # GENDER
-    # --------------------------------------------------------
+# Gender
+genders = sorted(
+    df["Gender"].dropna().unique()
+)
 
-    with filter_col2:
-
-        gender_options = ["All"]
-
-        if "Gender" in df.columns:
-
-            gender_options += sorted(
-                df["Gender"]
-                .dropna()
-                .unique()
-                .tolist()
-            )
-
-        gender_filter = st.selectbox(
-            "👥 Gender",
-            gender_options
-        )
+selected_gender = st.sidebar.multiselect(
+    "Gender",
+    genders,
+    default=genders
+)
 
 
-    # --------------------------------------------------------
-    # ADMISSION TYPE
-    # --------------------------------------------------------
+# Admission Type
+admission_types = sorted(
+    df["Admission Type"].dropna().unique()
+)
 
-    with filter_col3:
-
-        admission_options = ["All"]
-
-        if "Admission Type" in df.columns:
-
-            admission_options += sorted(
-                df["Admission Type"]
-                .dropna()
-                .unique()
-                .tolist()
-            )
-
-        admission_filter = st.selectbox(
-            "🚑 Admission Type",
-            admission_options
-        )
+selected_admission = st.sidebar.multiselect(
+    "Admission Type",
+    admission_types,
+    default=admission_types
+)
 
 
-    # --------------------------------------------------------
-    # INSURANCE PROVIDER
-    # --------------------------------------------------------
+# Insurance Provider
+insurance_providers = sorted(
+    df["Insurance Provider"].dropna().unique()
+)
 
-    with filter_col4:
-
-        insurance_options = ["All"]
-
-        if "Insurance Provider" in df.columns:
-
-            insurance_options += sorted(
-                df["Insurance Provider"]
-                .dropna()
-                .unique()
-                .tolist()
-            )
-
-        insurance_filter = st.selectbox(
-            "🏦 Insurance Provider",
-            insurance_options
-        )
-
-
-    # --------------------------------------------------------
-    # APPLY FILTER
-    # --------------------------------------------------------
-
-    apply_filter = st.form_submit_button(
-        "🔎 Apply Filters",
-        width="stretch"
-    )
+selected_insurance = st.sidebar.multiselect(
+    "Insurance Provider",
+    insurance_providers,
+    default=insurance_providers
+)
 
 
 # ============================================================
-# FILTER DATA
+# APPLY FILTERS
 # ============================================================
 
-if "filtered_data" not in st.session_state:
-
-    st.session_state.filtered_data = df.copy()
-
-
-if apply_filter:
-
-    filtered = df.copy()
-
-
-    if condition_filter != "All":
-
-        filtered = filtered[
-            filtered["Medical Condition"]
-            == condition_filter
-        ]
-
-
-    if gender_filter != "All":
-
-        filtered = filtered[
-            filtered["Gender"]
-            == gender_filter
-        ]
-
-
-    if admission_filter != "All":
-
-        filtered = filtered[
-            filtered["Admission Type"]
-            == admission_filter
-        ]
-
-
-    if insurance_filter != "All":
-
-        filtered = filtered[
-            filtered["Insurance Provider"]
-            == insurance_filter
-        ]
-
-
-    st.session_state.filtered_data = filtered
-
-
-filtered_df = st.session_state.filtered_data
+filtered_df = df[
+    df["Medical Condition"].isin(selected_condition)
+    & df["Gender"].isin(selected_gender)
+    & df["Admission Type"].isin(selected_admission)
+    & df["Insurance Provider"].isin(selected_insurance)
+].copy()
 
 
 # ============================================================
-# CALCULATE KPIs
+# SESSION STATE
 # ============================================================
 
-total_patients = len(filtered_df)
-
-
-if "Billing Amount" in filtered_df.columns:
-
-    average_billing = (
-        filtered_df["Billing Amount"]
-        .mean()
-    )
-
-    max_billing = (
-        filtered_df["Billing Amount"]
-        .max()
-    )
-
-else:
-
-    average_billing = 0
-
-    max_billing = 0
+st.session_state.filtered_data = filtered_df
 
 
 # ============================================================
-# AVERAGE HOSPITAL STAY
+# CALCULATE HOSPITAL STAY
 # ============================================================
-
-average_stay = 0
-
 
 if (
     "Date of Admission" in filtered_df.columns
-    and
-    "Discharge Date" in filtered_df.columns
+    and "Discharge Date" in filtered_df.columns
 ):
 
     admission_dates = pd.to_datetime(
@@ -298,412 +178,527 @@ if (
         errors="coerce"
     )
 
-    stay_days = (
+    filtered_df["Hospital Stay"] = (
         discharge_dates - admission_dates
     ).dt.days
 
-    average_stay = stay_days.mean()
+
+# ============================================================
+# KPI CALCULATIONS
+# ============================================================
+
+total_patients = len(filtered_df)
+
+if "Billing Amount" in filtered_df.columns:
+    average_billing = filtered_df["Billing Amount"].mean()
+    max_billing = filtered_df["Billing Amount"].max()
+else:
+    average_billing = 0
+    max_billing = 0
 
 
-    if pd.isna(average_stay):
-
-        average_stay = 0
+if "Hospital Stay" in filtered_df.columns:
+    average_stay = filtered_df["Hospital Stay"].mean()
+else:
+    average_stay = 0
 
 
 # ============================================================
-# KEY PERFORMANCE INDICATORS
+# KPI SECTION
 # ============================================================
 
-st.markdown("## 📊 Key Performance Indicators")
+st.markdown("## 📌 Key Performance Indicators")
 
+col1, col2, col3, col4 = st.columns(4)
 
-kpi1, kpi2, kpi3, kpi4 = st.columns(4)
-
-
-with kpi1:
-
+with col1:
     st.metric(
-        label="👥 Total Patients",
-        value=f"{total_patients:,}"
+        "👥 Total Patients",
+        f"{total_patients:,}"
+    )
+
+with col2:
+    st.metric(
+        "💰 Average Billing",
+        f"{average_billing:,.2f}"
+    )
+
+with col3:
+    st.metric(
+        "🏥 Average Hospital Stay",
+        f"{average_stay:.2f} days"
+    )
+
+with col4:
+    st.metric(
+        "💵 Maximum Billing",
+        f"{max_billing:,.2f}"
     )
 
 
-with kpi2:
+# ============================================================
+# MODIFIED VISUALIZATIONS
+# ============================================================
 
-    st.metric(
-        label="💰 Average Billing",
-        value=f"{average_billing:,.0f}"
+st.markdown("---")
+st.markdown("## 📊 Healthcare Visualizations")
+
+viz_df = filtered_df.copy()
+
+
+# ============================================================
+# CREATE AGE GROUP
+# ============================================================
+
+if "Age Group" not in viz_df.columns and "Age" in viz_df.columns:
+
+    viz_df["Age Group"] = pd.cut(
+        viz_df["Age"],
+        bins=[0, 18, 35, 60, 100],
+        labels=[
+            "Children",
+            "Young Adults",
+            "Adults",
+            "Senior Adults"
+        ],
+        include_lowest=True
     )
 
 
-with kpi3:
+# ============================================================
+# CREATE HOSPITAL STAY
+# ============================================================
 
-    st.metric(
-        label="🏥 Average Stay",
-        value=f"{average_stay:.1f} days"
+if "Hospital Stay" not in viz_df.columns:
+
+    if (
+        "Date of Admission" in viz_df.columns
+        and "Discharge Date" in viz_df.columns
+    ):
+
+        admission_dates = pd.to_datetime(
+            viz_df["Date of Admission"],
+            errors="coerce"
+        )
+
+        discharge_dates = pd.to_datetime(
+            viz_df["Discharge Date"],
+            errors="coerce"
+        )
+
+        viz_df["Hospital Stay"] = (
+            discharge_dates - admission_dates
+        ).dt.days
+
+
+# ============================================================
+# 1. MEDICAL CONDITION
+# ============================================================
+
+st.markdown("### 🩺 Medical Condition")
+
+if "Medical Condition" in viz_df.columns:
+
+    condition_data = (
+        viz_df["Medical Condition"]
+        .value_counts()
+        .sort_values()
+        .reset_index()
+    )
+
+    condition_data.columns = [
+        "Medical Condition",
+        "Patients"
+    ]
+
+    fig1 = px.bar(
+        condition_data,
+        x="Patients",
+        y="Medical Condition",
+        orientation="h",
+        title="Patients by Medical Condition",
+        labels={
+            "Patients": "Number of Patients",
+            "Medical Condition": "Medical Condition"
+        }
+    )
+
+    fig1.update_layout(
+        height=450,
+        margin=dict(
+            l=20,
+            r=20,
+            t=60,
+            b=20
+        )
+    )
+
+    st.plotly_chart(
+        fig1,
+        width="stretch"
     )
 
 
-with kpi4:
+# ============================================================
+# 2. ADMISSION TYPE - DONUT CHART
+# ============================================================
 
-    st.metric(
-        label="💵 Max Billing",
-        value=f"{max_billing:,.0f}"
+st.markdown("### 🚑 Admission Type")
+
+if "Admission Type" in viz_df.columns:
+
+    admission_data = (
+        viz_df["Admission Type"]
+        .value_counts()
+        .reset_index()
+    )
+
+    admission_data.columns = [
+        "Admission Type",
+        "Patients"
+    ]
+
+    fig2 = px.pie(
+        admission_data,
+        values="Patients",
+        names="Admission Type",
+        hole=0.55,
+        title="Admission Type Distribution"
+    )
+
+    fig2.update_layout(
+        height=450,
+        margin=dict(
+            l=20,
+            r=20,
+            t=60,
+            b=20
+        )
+    )
+
+    st.plotly_chart(
+        fig2,
+        width="stretch"
     )
 
 
 # ============================================================
-# FILTER STATUS
+# 3. AGE GROUP
 # ============================================================
 
-st.info(
-    f"🔎 Currently showing {total_patients:,} patients."
-)
+st.markdown("### 👥 Age Group")
 
+if "Age Group" in viz_df.columns:
 
-# ============================================================
-# PATIENT DISTRIBUTION
-# ============================================================
+    age_data = (
+        viz_df["Age Group"]
+        .value_counts()
+        .sort_index()
+        .reset_index()
+    )
 
-st.markdown("## 📊 Patient Distribution")
+    age_data.columns = [
+        "Age Group",
+        "Patients"
+    ]
 
+    fig3 = px.bar(
+        age_data,
+        x="Age Group",
+        y="Patients",
+        title="Patients by Age Group",
+        labels={
+            "Age Group": "Age Group",
+            "Patients": "Number of Patients"
+        }
+    )
 
-chart1, chart2 = st.columns(2)
-
-
-# ============================================================
-# MEDICAL CONDITION — PIE CHART
-# ============================================================
-
-with chart1:
-
-    st.markdown("### 🩺 Medical Condition")
-
-
-    if "Medical Condition" in filtered_df.columns:
-
-        condition_data = (
-            filtered_df["Medical Condition"]
-            .value_counts()
+    fig3.update_layout(
+        height=450,
+        margin=dict(
+            l=20,
+            r=20,
+            t=60,
+            b=20
         )
+    )
 
-
-        if len(condition_data) > 0:
-
-            fig = px.pie(
-                values=condition_data.values,
-                names=condition_data.index,
-                title="Medical Condition Distribution",
-                hole=0
-            )
-
-
-            fig.update_layout(
-                paper_bgcolor="#0d1b2d",
-                plot_bgcolor="#0d1b2d",
-                font=dict(
-                    color="white"
-                ),
-                title_font=dict(
-                    color="white"
-                ),
-                legend=dict(
-                    font=dict(
-                        color="white"
-                    )
-                ),
-                margin=dict(
-                    l=10,
-                    r=10,
-                    t=50,
-                    b=10
-                )
-            )
-
-
-            st.plotly_chart(
-                fig,
-                width="stretch"
-            )
-
-
-        else:
-
-            st.info(
-                "No medical condition data available."
-            )
+    st.plotly_chart(
+        fig3,
+        width="stretch"
+    )
 
 
 # ============================================================
-# ADMISSION TYPE
+# 4. BILLING AMOUNT BY MEDICAL CONDITION - BOX PLOT
 # ============================================================
 
-with chart2:
+st.markdown("### 💰 Billing Amount by Medical Condition")
 
-    st.markdown("### 🚑 Admission Type")
+if (
+    "Medical Condition" in viz_df.columns
+    and "Billing Amount" in viz_df.columns
+):
 
+    billing_data = viz_df[
+        [
+            "Medical Condition",
+            "Billing Amount"
+        ]
+    ].dropna()
 
-    if "Admission Type" in filtered_df.columns:
+    fig4 = px.box(
+        billing_data,
+        x="Medical Condition",
+        y="Billing Amount",
+        title="Billing Amount by Medical Condition",
+        labels={
+            "Medical Condition": "Medical Condition",
+            "Billing Amount": "Billing Amount"
+        },
+        points=False
+    )
 
-        admission_data = (
-            filtered_df["Admission Type"]
-            .value_counts()
+    fig4.update_layout(
+        height=500,
+        margin=dict(
+            l=20,
+            r=20,
+            t=60,
+            b=20
         )
+    )
 
-
-        if len(admission_data) > 0:
-
-            st.bar_chart(
-                admission_data,
-                horizontal=True
-            )
-
-
-        else:
-
-            st.info(
-                "No admission data available."
-            )
+    st.plotly_chart(
+        fig4,
+        width="stretch"
+    )
 
 
 # ============================================================
-# SECOND CHART ROW
+# 5. HOSPITAL STAY BY MEDICAL CONDITION - BOX PLOT
 # ============================================================
 
-chart3, chart4 = st.columns(2)
+st.markdown("### 🏥 Hospital Stay by Medical Condition")
 
+if (
+    "Medical Condition" in viz_df.columns
+    and "Hospital Stay" in viz_df.columns
+):
 
-# ============================================================
-# GENDER
-# ============================================================
+    stay_data = viz_df[
+        [
+            "Medical Condition",
+            "Hospital Stay"
+        ]
+    ].dropna()
 
-with chart3:
+    fig5 = px.box(
+        stay_data,
+        x="Medical Condition",
+        y="Hospital Stay",
+        title="Hospital Stay by Medical Condition",
+        labels={
+            "Medical Condition": "Medical Condition",
+            "Hospital Stay": "Hospital Stay (Days)"
+        },
+        points=False
+    )
 
-    st.markdown("### 👥 Gender")
-
-
-    if "Gender" in filtered_df.columns:
-
-        gender_data = (
-            filtered_df["Gender"]
-            .value_counts()
+    fig5.update_layout(
+        height=500,
+        margin=dict(
+            l=20,
+            r=20,
+            t=60,
+            b=20
         )
+    )
 
-
-        if len(gender_data) > 0:
-
-            st.bar_chart(
-                gender_data,
-                horizontal=True
-            )
-
-
-        else:
-
-            st.info(
-                "No gender data available."
-            )
+    st.plotly_chart(
+        fig5,
+        width="stretch"
+    )
 
 
 # ============================================================
-# INSURANCE PROVIDER
+# 6. INSURANCE PROVIDER
 # ============================================================
 
-with chart4:
+st.markdown("### 🏦 Insurance Provider")
 
-    st.markdown("### 🏦 Insurance Provider")
+if "Insurance Provider" in viz_df.columns:
 
+    insurance_data = (
+        viz_df["Insurance Provider"]
+        .value_counts()
+        .sort_values()
+        .reset_index()
+    )
 
-    if "Insurance Provider" in filtered_df.columns:
+    insurance_data.columns = [
+        "Insurance Provider",
+        "Patients"
+    ]
 
-        insurance_data = (
-            filtered_df["Insurance Provider"]
-            .value_counts()
+    fig6 = px.bar(
+        insurance_data,
+        x="Patients",
+        y="Insurance Provider",
+        orientation="h",
+        title="Patients by Insurance Provider",
+        labels={
+            "Patients": "Number of Patients",
+            "Insurance Provider": "Insurance Provider"
+        }
+    )
+
+    fig6.update_layout(
+        height=450,
+        margin=dict(
+            l=20,
+            r=20,
+            t=60,
+            b=20
         )
+    )
+
+    st.plotly_chart(
+        fig6,
+        width="stretch"
+    )
 
 
-        if len(insurance_data) > 0:
+# ============================================================
+# 7. CORRELATION HEATMAP
+# ============================================================
 
-            st.bar_chart(
-                insurance_data,
-                horizontal=True
-            )
+st.markdown("### 🔥 Correlation Heatmap")
 
+correlation_columns = [
+    "Age",
+    "Billing Amount",
+    "Hospital Stay"
+]
 
-        else:
+available_correlation_columns = [
+    column
+    for column in correlation_columns
+    if column in viz_df.columns
+]
 
-            st.info(
-                "No insurance data available."
-            )
+if len(available_correlation_columns) >= 2:
+
+    correlation = viz_df[
+        available_correlation_columns
+    ].corr()
+
+    fig7 = px.imshow(
+        correlation,
+        text_auto=".2f",
+        aspect="auto",
+        title="Correlation Between Healthcare Variables",
+        labels={
+            "x": "Healthcare Variables",
+            "y": "Healthcare Variables",
+            "color": "Correlation"
+        }
+    )
+
+    fig7.update_layout(
+        height=500,
+        margin=dict(
+            l=20,
+            r=20,
+            t=60,
+            b=20
+        )
+    )
+
+    st.plotly_chart(
+        fig7,
+        width="stretch"
+    )
 
 
 # ============================================================
 # PATIENT TABLE
 # ============================================================
 
-st.markdown("## 👥 Patient Data")
+st.markdown("---")
+st.markdown("## 👤 Patient Data")
 
-
-display_columns = [
-    "Name",
-    "Age",
-    "Gender",
-    "Blood Type",
-    "Medical Condition",
-    "Admission Type",
-    "Insurance Provider",
-    "Billing Amount"
-]
-
-
-available_columns = [
-    column
-    for column in display_columns
-    if column in filtered_df.columns
-]
-
-
-if available_columns:
-
-    st.dataframe(
-        filtered_df[available_columns],
-        width="stretch",
-        height=350,
-        hide_index=True
-    )
-
-else:
-
-    st.warning(
-        "Patient data columns are not available."
-    )
+st.dataframe(
+    filtered_df,
+    width="stretch",
+    height=400
+)
 
 
 # ============================================================
 # KEY INSIGHTS
 # ============================================================
 
+st.markdown("---")
 st.markdown("## 💡 Key Insights")
 
+if not filtered_df.empty:
 
-if len(filtered_df) > 0:
-
-
-    # --------------------------------------------------------
-    # MEDICAL CONDITION INSIGHT
-    # --------------------------------------------------------
-
-    if "Medical Condition" in filtered_df.columns:
-
-        condition_counts = (
-            filtered_df["Medical Condition"]
-            .value_counts()
-        )
-
-
-        if len(condition_counts) > 0:
-
-            most_common_condition = (
-                condition_counts.idxmax()
-            )
-
-            condition_count = (
-                condition_counts.max()
-            )
-
-
-            st.info(
-                f"🩺 Most common medical condition: "
-                f"**{most_common_condition}** "
-                f"({condition_count:,} patients)"
-            )
-
-
-    # --------------------------------------------------------
-    # ADMISSION INSIGHT
-    # --------------------------------------------------------
-
-    if "Admission Type" in filtered_df.columns:
-
-        admission_counts = (
-            filtered_df["Admission Type"]
-            .value_counts()
-        )
-
-
-        if len(admission_counts) > 0:
-
-            most_common_admission = (
-                admission_counts.idxmax()
-            )
-
-
-            st.info(
-                f"🚑 Most common admission type: "
-                f"**{most_common_admission}**"
-            )
-
-
-    # --------------------------------------------------------
-    # GENDER INSIGHT
-    # --------------------------------------------------------
-
-    if "Gender" in filtered_df.columns:
-
-        gender_counts = (
-            filtered_df["Gender"]
-            .value_counts()
-        )
-
-
-        if len(gender_counts) > 0:
-
-            largest_gender = (
-                gender_counts.idxmax()
-            )
-
-
-            st.info(
-                f"👥 Largest gender group: "
-                f"**{largest_gender}**"
-            )
-
-
-    # --------------------------------------------------------
-    # BILLING INSIGHT
-    # --------------------------------------------------------
-
-    st.info(
-        f"💰 Average billing amount: "
-        f"**{average_billing:,.2f}**"
+    most_common_condition = (
+        filtered_df["Medical Condition"]
+        .value_counts()
+        .idxmax()
     )
 
-
-else:
-
-    st.warning(
-        "No patients match the selected filters."
+    most_common_admission = (
+        filtered_df["Admission Type"]
+        .value_counts()
+        .idxmax()
     )
+
+    most_common_insurance = (
+        filtered_df["Insurance Provider"]
+        .value_counts()
+        .idxmax()
+    )
+
+    col1, col2, col3 = st.columns(3)
+
+    with col1:
+        st.info(
+            f"🩺 Most Common Medical Condition: "
+            f"**{most_common_condition}**"
+        )
+
+    with col2:
+        st.info(
+            f"🚑 Most Common Admission Type: "
+            f"**{most_common_admission}**"
+        )
+
+    with col3:
+        st.info(
+            f"🏦 Most Common Insurance Provider: "
+            f"**{most_common_insurance}**"
+        )
 
 
 # ============================================================
-# DOWNLOAD
+# DOWNLOAD FILTERED DATA
 # ============================================================
 
-st.markdown("## 📥 Export Data")
-
+st.markdown("---")
+st.markdown("## 📥 Download Filtered Data")
 
 csv_data = filtered_df.to_csv(
     index=False
-)
-
+).encode("utf-8")
 
 st.download_button(
-    label="📥 Download Filtered Dataset",
+    label="⬇️ Download Filtered CSV",
     data=csv_data,
-    file_name="healthcare_filtered.csv",
-    mime="text/csv",
-    width="stretch"
+    file_name="filtered_healthcare_data.csv",
+    mime="text/csv"
 )
 
 
@@ -713,9 +708,17 @@ st.download_button(
 
 st.markdown("---")
 
-
-st.caption(
-    "🏥 Healthcare Analytics Dashboard | "
-    "SQL • SQLite • Python • Pandas • NumPy • "
-    "FastAPI • Streamlit • Plotly"
+st.markdown(
+    """
+    <div style="text-align:center;">
+        <p>
+        <b>Healthcare Analytics Dashboard</b>
+        </p>
+        <p>
+        Developed using
+        SQL • SQLite • Python • Pandas • NumPy • FastAPI • Streamlit • Plotly
+        </p>
+    </div>
+    """,
+    unsafe_allow_html=True
 )
